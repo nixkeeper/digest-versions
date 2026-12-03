@@ -17,7 +17,7 @@ the rest:
 | GitLab instances' and Codeberg's tags and releases | packages fetched from a tag on gitlab.com, freedesktop, GNOME, KDE, Debian's salsa or Codeberg (about 1,400) | `releases.json.gz` (`elsewhere`) |
 | [Typst Universe](https://typst.app/universe/) | `typstPackages` | `typst.json.gz` |
 | The Emacs package archives (MELPA, MELPA Stable, NonGNU ELPA, GNU ELPA) | `emacsPackages` | `emacs.json.gz` |
-| [Stackage](https://www.stackage.org) LTS | the 3,400 `haskellPackages` nixpkgs pins to it | `stackage.json.gz` |
+| [Stackage](https://www.stackage.org) (LTS or Nightly) | the 3,400 `haskellPackages` nixpkgs pins to it | `stackage.json.gz` |
 | CRAN and Bioconductor | `rPackages` | `cran.json.gz` |
 | CHICKEN's egg indexes, Akku's index, extensions.gnome.org, the Azure CLI's extension index | `chickenPackages_5`, `chickenPackages_6`, `akkuPackages`, `gnomeExtensions`, `azure-cli-extensions` | `sets.json.gz` |
 | [RubyGems](https://rubygems.org) and [crates.io](https://crates.io) | the gems and crates nixpkgs fetches from them: `rubyPackages` (three sets, 428 gems) and about 250 applications | `registries.json.gz` |
@@ -151,7 +151,7 @@ mostly can't compare. A run that can't read one keeps the last
   reads all four.
 
 - [`data/stackage.json.gz`](https://raw.githubusercontent.com/nixkeeper/digest-versions/data/data/stackage.json.gz)
-  (about 25 KB): the Stackage LTS series nixpkgs pins about 3,400 of its
+  (about 25 KB): the Stackage series (LTS or Nightly) nixpkgs pins about 3,400 of its
   `haskellPackages` to, and that series' newest version of each: for
   those, the version to be at, not Hackage's newest (Stackage holds newer
   ones back until its next series):
@@ -163,7 +163,7 @@ mostly can't compare. A run that can't read one keeps the last
   ```
 
   Which series, and which packages, from `stackage.yaml` on nixpkgs master
-  (its first line: "# Stackage LTS 24.38"); the versions from that
+  (its first line: "# Stackage LTS 24.38" or "# Stackage Nightly 2026-09-13"); the versions from that
   series' newest snapshot on stackage.org (its `cabal.config`, as nixpkgs'
   own update script reads it). Two requests a run.
 
