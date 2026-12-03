@@ -34,10 +34,18 @@ BODIES = {
     "https://www.stackage.org/lts-24/cabal.config": SNAPSHOT,
 }
 
+# The same of Nightly, which nixpkgs follows since 2026-11 (2026-12-02).
+NIGHTLY_PINS = PINS.replace(b"LTS 24.38", b"Nightly 2026-09-13")
+NIGHTLY_SNAPSHOT = SNAPSHOT.replace(b"lts-24.62", b"nightly-2026-12-01")
+
 
 class Parse(unittest.TestCase):
     def test_which_series_nixpkgs_follows(self):
         self.assertEqual(stackage.followed(PINS.decode()), ("lts-24", "lts-24.38"))
+        self.assertEqual(
+            stackage.followed(NIGHTLY_PINS.decode()),
+            ("nightly", "nightly-2026-09-13"),
+        )
         with self.assertRaises(ValueError):
             stackage.followed("default-package-overrides:\n")
 
@@ -98,6 +106,20 @@ class Update(unittest.TestCase):
             found["versions"],
             {"abstract-deque": "0.3", "aeson": "2.2.4.1", "zot": "0.0.3"},
         )
+
+    def test_nightly(self):
+        bodies = {
+            stackage.NIXPKGS_PINS: NIGHTLY_PINS,
+            "https://www.stackage.org/nightly/cabal.config": NIGHTLY_SNAPSHOT,
+        }
+        with tempfile.TemporaryDirectory() as d, self.serve(bodies):
+            self.assertEqual(stackage.update(d, NOW)["snapshot"], "nightly-2026-12-01")
+            found = stackage.read(d)
+        self.assertEqual(
+            (found["series"], found["nixpkgs"], found["snapshot"]),
+            ("nightly", "nightly-2026-09-13", "nightly-2026-12-01"),
+        )
+        self.assertEqual(found["versions"]["aeson"], "2.2.4.1")
 
     def test_the_last_stays(self):
         with tempfile.TemporaryDirectory() as d:

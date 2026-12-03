@@ -3,7 +3,7 @@
 bring the digest in
 DATA_DIR (default data/) up to date with Repology, and beside it the
 newest versions of Typst Universe (typst.py) and the Emacs package
-archives (emacs.py), the Stackage LTS nixpkgs follows (stackage.py), CRAN
+archives (emacs.py), the Stackage nixpkgs follows (stackage.py), CRAN
 and the Bioconductor release nixpkgs pins (cran.py), the indexes nixpkgs'
 generated sets are made from (sets.py: CHICKEN eggs, Akku, GNOME Shell
 extensions, Azure CLI extensions), the gems and crates nixpkgs fetches

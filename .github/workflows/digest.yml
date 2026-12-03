@@ -9,7 +9,7 @@ name: "Digest: nixpkgs' upstream versions"
 # GitLab instances and Codeberg (about 1,400, each site asked at most once a
 # second, the sites side by side: about 15 minutes more); the indexes of
 # nixpkgs' generated sets: Typst Universe, one request (data/typst.json.gz),
-# the Emacs archives, four (data/emacs.json.gz), Stackage LTS, two
+# the Emacs archives, four (data/emacs.json.gz), Stackage, two
 # (data/stackage.json.gz), CRAN and Bioconductor, five (data/cran.json.gz),
 # five more sets' (data/sets.json.gz: extensions.gnome.org's 135 pages, one
 # a second); the gems and crates nixpkgs fetches from RubyGems and crates.io,
