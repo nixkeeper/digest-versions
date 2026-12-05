@@ -415,6 +415,24 @@ class Pins(unittest.TestCase):
             found = releases.evaluate("abc", ["_2048-in-terminal"])
         self.assertEqual(found, {"_2048-in-terminal": PIN})
 
+    def test_evaluated_with_a_tags_separator(self):
+        # expat's R_2_10_0 for 2.10.0: nixkeeper's check says the tags'
+        # separator, kept, and its versions found are written as nixpkgs'.
+        src = {
+            "gitRepoUrl": "https://github.com/libexpat/libexpat.git",
+            "tag": "R_2_10_0",
+            "version": "2.10.0",
+        }
+        with mock.patch.object(
+            releases.nixpkgs, "sources", return_value={"expat": src}
+        ):
+            found = releases.evaluate("abc", ["expat"])
+        self.assertEqual(found["expat"]["separator"], {"tag": "_", "version": "."})
+        self.assertEqual(
+            releases.newest(found["expat"], {"tags": ["R_2_11_0", "R_2_10_0"]}),
+            {"tag": "2.11.0"},
+        )
+
     def test_set_sources_kept_but_not_checked(self):
         src = {
             "gitRepoUrl": "https://github.com/micheleg/dash-to-dock.git",
