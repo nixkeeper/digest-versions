@@ -88,6 +88,17 @@ class Newest(unittest.TestCase):
             releases.newest(CHECKS["whisky"], {"tags": [], "release": "nightly"}), {}
         )
 
+    def test_tags_writing_the_version_with_another_separator(self):
+        # expat's R_2_11_0 for nixpkgs' 2.11.0 (inferred.separator).
+        check = {
+            "tags": "^R_([0-9]+(?:[_][0-9]+)+)$",
+            "separator": {"tag": "_", "version": "."},
+        }
+        repo = {"tags": ["R_2_9_9", "R_2_11_0", "R_2_10_0"], "release": "R_2_10_0"}
+        self.assertEqual(
+            releases.newest(check, repo), {"tag": "2.11.0", "release": "2.10.0"}
+        )
+
 
 class Due(unittest.TestCase):
     def test_all_never_read_then_outdated_then_the_longest_unread(self):
@@ -403,6 +414,24 @@ class Pins(unittest.TestCase):
         ):
             found = releases.evaluate("abc", ["_2048-in-terminal"])
         self.assertEqual(found, {"_2048-in-terminal": PIN})
+
+    def test_evaluated_with_a_tags_separator(self):
+        # expat's R_2_10_0 for 2.10.0: nixkeeper's check says the tags'
+        # separator, kept, and its versions found are written as nixpkgs'.
+        src = {
+            "gitRepoUrl": "https://github.com/libexpat/libexpat.git",
+            "tag": "R_2_10_0",
+            "version": "2.10.0",
+        }
+        with mock.patch.object(
+            releases.nixpkgs, "sources", return_value={"expat": src}
+        ):
+            found = releases.evaluate("abc", ["expat"])
+        self.assertEqual(found["expat"]["separator"], {"tag": "_", "version": "."})
+        self.assertEqual(
+            releases.newest(found["expat"], {"tags": ["R_2_11_0", "R_2_10_0"]}),
+            {"tag": "2.11.0"},
+        )
 
     def test_set_sources_kept_but_not_checked(self):
         src = {
