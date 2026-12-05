@@ -1,0 +1,89 @@
+{
+  "caughtUp": 0,
+  "caughtUpRead": 0,
+  "coverage": {
+    "attributes": 152581,
+    "forges": {
+      "forgejo": 343,
+      "github": 35282,
+      "gitlab": 1148
+    },
+    "noSource": 4452,
+    "pins": 5096,
+    "registries": {
+      "crates.io": 244,
+      "rubygems": 10
+    },
+    "repologyOnly": 23788,
+    "repologyOnlySources": 14052,
+    "sets": 82218
+  },
+  "cran": {
+    "annotation": 928,
+    "at": "2026-12-05T14:39:28+00:00",
+    "bioc": 2385,
+    "biocVersion": "3.23",
+    "cran": 25923,
+    "experiment": 434
+  },
+  "emacs": {
+    "at": "2026-12-05T14:39:28+00:00",
+    "gnu": 514,
+    "melpa": 6363,
+    "melpaStable": 3516,
+    "nongnu": 294
+  },
+  "format": 1,
+  "moved": {
+    "asked": 0,
+    "found": 0
+  },
+  "nixpkgs": {
+    "evaluatedAt": "2026-11-29T04:15:36+00:00",
+    "indexedAt": "2026-12-05T14:39:28+00:00",
+    "packages": 152581,
+    "sources": 68704
+  },
+  "outdated": 14581,
+  "outdatedAt": "2026-12-05T14:39:28+00:00",
+  "projects": 121231,
+  "registries": {
+    "at": "2026-12-05T14:39:28+00:00",
+    "registries": {
+      "crates.io": 218,
+      "rubygems": 428
+    }
+  },
+  "releases": {
+    "at": "2026-12-05T14:39:28+00:00",
+    "elsewhere": 1491,
+    "evaluatedAt": "2026-11-29T04:15:36+00:00",
+    "packages": 35307,
+    "pins": 5098,
+    "read": 27476
+  },
+  "requests": 121,
+  "rotation": {
+    "lapAt": "2026-12-03T16:15:46+00:00",
+    "next": "haskell:toodles"
+  },
+  "sets": {
+    "at": "2026-12-05T14:39:28+00:00",
+    "sets": {
+      "akkuPackages": 437,
+      "azure-cli-extensions": 232,
+      "chickenPackages_5": 640,
+      "chickenPackages_6": 355,
+      "gnomeExtensions": 3489
+    }
+  },
+  "stackage": {
+    "at": "2026-12-05T14:39:28+00:00",
+    "packages": 3572,
+    "snapshot": "nightly-2026-12-05"
+  },
+  "typst": {
+    "at": "2026-12-05T14:39:28+00:00",
+    "packages": 1816
+  }
+}
