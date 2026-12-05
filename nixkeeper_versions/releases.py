@@ -92,9 +92,10 @@ EVALUATE_EVERY = timedelta(days=7)
 # have one too (inferred.forge_check, 2026-10-28), 3 since those fetched
 # from a commit with a release's version do (2026-10-29), 4 since those
 # pinned to a commit with an unstable version do (inferred.pin_check,
-# 2026-10-30). A state from before is evaluated again at once, not a week
-# later.
-CHECKS_VERSION = 4
+# 2026-10-30), 5 since tags writing the version with another separator do
+# (R_2_11_0 for 2.11.0: the check's "separator", 2026-12-05). A state from
+# before is evaluated again at once, not a week later.
+CHECKS_VERSION = 5
 CHUNK = 5000
 MIN_CHECKS = 10000
 # Repositories per query (100 made GitHub give up, 502: sorting tags by date
@@ -169,7 +170,7 @@ def evaluate(revision, attrs, sources=None):
                 "tags": check["tags"],
                 "version": src.get("version") or "",
                 **({"forge": forge} if forge != "github" else {}),
-                **{k: check[k] for k in ("commit", "date") if k in check},
+                **{k: check[k] for k in ("commit", "date", "separator") if k in check},
             }
     return found
 
@@ -377,14 +378,21 @@ def due(keys, repos, outdated):
 def newest(check, repo):
     """{"tag"?, "release"?}: the newest of repo's tags matching check's
     pattern, by Repology's version order, and its latest release's version
-    when that matches."""
+    when that matches; written as nixpkgs writes its version, for tags that
+    write it with another separator (the check's "separator": R_2_11_0's
+    2.11.0)."""
     rule = re.compile(check["tags"])
+    sep = check.get("separator")
+
+    def written(version):
+        return version.replace(sep["tag"], sep["version"]) if sep else version
+
     found = {}
     versions = [m.group(1) for t in repo.get("tags") or [] if (m := rule.match(t))]
     if versions:
-        found["tag"] = max(versions, key=version_key)
+        found["tag"] = written(max(versions, key=version_key))
     if (m := rule.match(repo.get("release") or "")) is not None:
-        found["release"] = m.group(1)
+        found["release"] = written(m.group(1))
     return found
 
 

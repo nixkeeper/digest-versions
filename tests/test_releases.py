@@ -88,6 +88,17 @@ class Newest(unittest.TestCase):
             releases.newest(CHECKS["whisky"], {"tags": [], "release": "nightly"}), {}
         )
 
+    def test_tags_writing_the_version_with_another_separator(self):
+        # expat's R_2_11_0 for nixpkgs' 2.11.0 (inferred.separator).
+        check = {
+            "tags": "^R_([0-9]+(?:[_][0-9]+)+)$",
+            "separator": {"tag": "_", "version": "."},
+        }
+        repo = {"tags": ["R_2_9_9", "R_2_11_0", "R_2_10_0"], "release": "R_2_10_0"}
+        self.assertEqual(
+            releases.newest(check, repo), {"tag": "2.11.0", "release": "2.10.0"}
+        )
+
 
 class Due(unittest.TestCase):
     def test_all_never_read_then_outdated_then_the_longest_unread(self):
