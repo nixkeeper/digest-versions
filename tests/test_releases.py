@@ -116,13 +116,14 @@ class Due(unittest.TestCase):
         repos = {
             "a|": {"read": "2026-10-10"},
             "b|": {"read": "2026-10-09"},
-            "c|": {"read": "2026-10-01"},  # always fails: tried yesterday
+            "c|": {"read": "2026-10-01"},
         }
+        # c and e always fail, e never read: tried in the day's first run, so
+        # after a, which it read.
+        tried = {"c|": "2026-10-10", "e|": "2026-10-10"}
         self.assertEqual(
-            releases.elsewhere_order(
-                ["a|", "b|", "c|", "d|"], repos, {"c|": "2026-10-10"}
-            ),
-            ["d|", "b|", "a|", "c|"],  # d never read
+            releases.elsewhere_order(["e|", "d|", "c|", "a|", "b|"], repos, tried),
+            ["d|", "b|", "a|", "e|", "c|"],  # d never read nor tried
         )
 
 

@@ -376,13 +376,17 @@ def due(keys, repos, outdated):
 
 def elsewhere_order(keys, repos, tried):
     """keys, on other forges, in the order to read them: the longest since
-    they were read or tried first (tried: {key: the day a read last failed}).
+    they were read or tried first (tried: {key: the day a read last failed}),
+    those that failed last among a day's (there are two runs a day).
     A site that ran out of time goes on where it stopped, and repositories
     that always fail don't stay in front, where three of them would end the
     site's turn every run."""
     return sorted(
         keys,
-        key=lambda k: max((repos.get(k) or {}).get("read") or "", tried.get(k) or ""),
+        key=lambda k: (
+            max((repos.get(k) or {}).get("read") or "", tried.get(k) or ""),
+            k in tried,
+        ),
     )
 
 
