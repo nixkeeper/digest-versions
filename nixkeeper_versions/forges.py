@@ -29,6 +29,8 @@ from concurrent.futures import ThreadPoolExecutor
 from nixkeeper import config as nixkeeper_config
 from nixkeeper.sources import http
 
+from . import repology
+
 # The tags read per repository: the newest, by version on GitLab, by
 # creation on Forgejo.
 TAGS = 100
@@ -53,8 +55,13 @@ DELETING = re.compile(r"-deletion_scheduled-\d+$")
 # Stop asking a site after so many failures in a row: the rest wait for the
 # next run.
 MAX_FAILURES_IN_A_ROW = 3
-# The errors a request can end with.
-FAILED = (urllib.error.URLError, OSError, ValueError, KeyError, TypeError)
+# Minutes a site may take: the rest wait for the next run, which reads them
+# first (releases.elsewhere_order). About 15 when all is well; Codeberg, too
+# slow for most requests but not failing three in a row, used up a run's
+# three hours twice (2026-12-30 and 31), and all it had read was lost.
+SITE_MINUTES = 25
+# The errors a request, or reading its answer, can end with.
+FAILED = (*repology.FAILED, KeyError, TypeError)
 
 
 # When each site was last asked, and a lock per site. Process-wide on
@@ -183,14 +190,29 @@ def gitlab_batch(host, paths):
     return found
 
 
-def gitlab(host, keys, today):
+def out_of_time(host, until):
+    """Whether time.monotonic() is past until, the site's SITE_MINUTES."""
+    if time.monotonic() < until:
+        return False
+    print(
+        f"::warning::{host} took over {SITE_MINUTES} minutes: the rest wait",
+        file=sys.stderr,
+    )
+    return True
+
+
+def gitlab(host, keys, today, failed):
     """{key: repo, or None when the instance doesn't know it} for keys on a
-    GitLab instance; those not read are left out."""
+    GitLab instance; those not read are left out, and those that failed
+    added to failed."""
+    until = time.monotonic() + SITE_MINUTES * 60
     batch = {}
     if host not in NO_GRAPHQL:
         batch = gitlab_batch(host, sorted({split(k)[2] for k in keys}))
     found, in_a_row = {}, 0
     for k in keys:
+        if out_of_time(host, until):
+            break
         _, _, path, _ = split(k)
         project = urllib.parse.quote(path, safe="")
         api = f"https://{host}/api/v4/projects/{project}"
@@ -214,6 +236,7 @@ def gitlab(host, keys, today):
             in_a_row = 0
         except FAILED as e:
             print(f"  {host}/{path}: {e}", file=sys.stderr)
+            failed.add(k)
             in_a_row += 1
             if in_a_row >= MAX_FAILURES_IN_A_ROW:
                 print(
@@ -234,11 +257,15 @@ def gitlab(host, keys, today):
     return found
 
 
-def forgejo(host, keys, today):
+def forgejo(host, keys, today, failed):
     """{key: repo, or None when the instance doesn't know it} for keys on a
-    Forgejo instance; those not read are left out."""
+    Forgejo instance; those not read are left out, and those that failed
+    added to failed."""
+    until = time.monotonic() + SITE_MINUTES * 60
     found, in_a_row = {}, 0
     for k in keys:
+        if out_of_time(host, until):
+            break
         _, _, path, _ = split(k)
         api = f"https://{host}/api/v1/repos/{path}"
         try:
@@ -252,6 +279,7 @@ def forgejo(host, keys, today):
             in_a_row = 0
         except FAILED as e:
             print(f"  {host}/{path}: {e}", file=sys.stderr)
+            failed.add(k)
             in_a_row += 1
             if in_a_row >= MAX_FAILURES_IN_A_ROW:
                 print(
@@ -286,10 +314,12 @@ def repo(host, path, tags, release, archived, now_path, today):
     }
 
 
-def read(keys, today):
+def read(keys, today, failed=None):
     """{key: repo, or None when its forge doesn't know it} for keys on
     other forges ("gitlab:..." and "forgejo:..."), the sites side by side
-    (each still paced on its own); those not read this run are left out."""
+    (each still paced on its own); those not read this run are left out, and
+    those that failed added to failed (a set)."""
+    failed = set() if failed is None else failed
     by_site = {}
     for k in keys:
         forge, host, _, _ = split(k)
@@ -299,7 +329,7 @@ def read(keys, today):
         (forge, host), site_keys = item
         print(f"  {host}: {len(site_keys):,} repositories...", file=sys.stderr)
         reader = gitlab if forge == "gitlab" else forgejo
-        return reader(host, site_keys, today)
+        return reader(host, site_keys, today, failed)
 
     found = {}
     if by_site:

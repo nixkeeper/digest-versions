@@ -99,11 +99,11 @@ class InTheRun(unittest.TestCase):
             mock.patch("nixkeeper_versions.releases.update", return_value=None),
             mock.patch("nixkeeper_versions.sets.update", return_value=None),
             mock.patch("nixkeeper_versions.registries.update", return_value=None),
+            mock.patch("nixkeeper_versions.packages.update", return_value=None),
             mock.patch("nixkeeper_versions.cran.read_indexes", side_effect=OSError),
             mock.patch("sys.stderr", io.StringIO()),
         ):
-            with self.assertRaises(OSError):
-                cli.main([d])
+            self.assertEqual(cli.main([d]), 1)
             self.assertTrue(os.path.exists(os.path.join(d, typst.FILE)))
             self.assertEqual(digest.read(d)[1], {})  # no Repology digest
 

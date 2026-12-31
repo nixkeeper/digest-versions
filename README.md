@@ -107,7 +107,8 @@ then reads every repository, so a release shows within 12 hours:
   projects (archived, latest release, path; not on GNOME, which refuses
   GraphQL that isn't a browser's, so it has no `archived`), then each
   project's tags; on Codeberg each repository, its tags and its latest
-  release. Without a token, except gitlab.com with `GITLAB_TOKEN` when set:
+  release. A site gets 25 minutes at most: the rest wait for the next run,
+  which reads the longest unread first. Without a token, except gitlab.com with `GITLAB_TOKEN` when set:
   `read_api` on an account in no group or project, so its limits are that
   account's, not the runner's shared address's; a request the token is
   refused for is asked again without it, at once.
@@ -294,9 +295,10 @@ request a second, under 1,000 a day. Each run:
 
 The first run, with no digest yet, reads all projects at once (about 600
 requests, an hour); so does starting the workflow by hand with "full". A
-run that fails, or gets far fewer projects than nixpkgs has, publishes
-nothing, the other sources' files included: the last digest stays, and
-nixkeeper asks Repology itself for what it lacks.
+run that can't read Repology, or gets far fewer projects than nixpkgs has,
+keeps the last projects and their date (`outdatedAt`), and publishes the
+other sources only; once that date is too old, nixkeeper asks Repology
+itself.
 
 ### nixpkgs: `nixpkgs.json.gz`
 

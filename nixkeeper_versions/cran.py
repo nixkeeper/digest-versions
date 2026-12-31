@@ -20,9 +20,8 @@ import json
 import os
 import re
 import sys
-import urllib.error
 
-from . import download
+from . import download, repology
 
 FILE = "cran.json.gz"
 FORMAT = 1
@@ -105,7 +104,7 @@ def update(directory, now):
     print("Reading CRAN and Bioconductor...", file=sys.stderr)
     try:
         found = read_indexes()
-    except (urllib.error.URLError, OSError, ValueError, EOFError) as e:
+    except repology.FAILED as e:
         print(f"::warning::CRAN and Bioconductor: {e}; kept the last", file=sys.stderr)
         return None
     write(directory, found, now)

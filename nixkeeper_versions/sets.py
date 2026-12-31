@@ -49,12 +49,11 @@ import os
 import re
 import sys
 import time
-import urllib.error
 from datetime import datetime
 
 from nixkeeper.versions import version_key
 
-from . import download, packages
+from . import download, packages, repology
 
 FILE = "sets.json.gz"
 FORMAT = 1
@@ -237,7 +236,7 @@ def update(directory, now: datetime, readers=None):
         print(f"Reading the {name} index...", file=sys.stderr)
         try:
             found = reader()
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except repology.FAILED as e:
             print(f"::warning::The {name} index: {e}; kept the last", file=sys.stderr)
             continue
         if len(found) < MIN_PACKAGES.get(name, 1):

@@ -24,9 +24,8 @@ import json
 import os
 import re
 import sys
-import urllib.error
 
-from . import download
+from . import download, repology
 
 FILE = "stackage.json.gz"
 FORMAT = 1
@@ -121,7 +120,7 @@ def update(directory, now):
     print("Reading Stackage...", file=sys.stderr)
     try:
         found = read_stackage()
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except repology.FAILED as e:
         print(f"::warning::Stackage: {e}; kept the last", file=sys.stderr)
         return None
     write(directory, found, now)

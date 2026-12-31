@@ -1,4 +1,5 @@
 import gzip
+import http.client
 import io
 import json
 import os
@@ -7,6 +8,7 @@ import threading
 import time
 import unittest
 import urllib.error
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
@@ -15,8 +17,11 @@ from nixkeeper_versions import (
     cran,
     digest,
     emacs,
+    packages,
+    registries,
     releases,
     repology,
+    sets,
     stackage,
     sweep,
     typst,
@@ -136,6 +141,7 @@ class Main(unittest.TestCase):
             mock.patch.object(cran, "read_indexes", side_effect=OSError("offline")),
             mock.patch("nixkeeper_versions.sets.update", return_value=None),
             mock.patch("nixkeeper_versions.registries.update", return_value=None),
+            mock.patch("nixkeeper_versions.packages.update", return_value=None),
             mock.patch("sys.stderr", io.StringIO()),
         ):
             code = cli.main([d, *args])
@@ -160,6 +166,47 @@ class Main(unittest.TestCase):
         # The other sources' news in meta.json, Repology's as it was.
         self.assertEqual(meta["typst"]["packages"], 1655)
         self.assertEqual(meta["outdated"], 1)
+
+    def test_repology_down_writes_the_other_sources(self):
+        day = {"a": [nix("a", "1", "outdated"), other("arch", "2")]}
+        news = {"at": "2026-10-08T04:10:00+00:00", "packages": 1655}
+        failures = (
+            urllib.error.URLError("Network is unreachable"),
+            http.client.IncompleteRead(b""),
+            {},  # it answers, with nothing
+        )
+        for failure in failures:
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as d:
+                _, _, first, _ = self.run_main(d, day)
+                with open(os.path.join(d, digest.PROJECTS), "rb") as f:
+                    projects = f.read()
+                down = (
+                    {"return_value": failure}
+                    if failure == {}
+                    else {"side_effect": failure}
+                )
+                with (
+                    mock.patch.object(typst, "update", return_value=news),
+                    mock.patch.object(FakeRepology, "page", mock.Mock(**down)),
+                ):
+                    code, _, meta, _ = self.run_main(d, day)
+                self.assertEqual(code, 0)
+                with open(os.path.join(d, digest.PROJECTS), "rb") as f:
+                    self.assertEqual(f.read(), projects)
+                # The other source's news; Repology's date still the first's.
+                self.assertEqual(meta, first | {"typst": news})
+
+    def test_too_few_projects_keeps_the_last(self):
+        day = {f"p{i}": [nix(f"p{i}", "1", "outdated")] for i in range(3)}
+        found = digest.Digest()
+        with (
+            mock.patch.object(repology, "page", side_effect=FakeRepology(day).page),
+            mock.patch.object(cli, "MIN_OUTDATED", 1),
+            mock.patch.object(cli, "MIN_PROJECTS", 5),
+            mock.patch("sys.stderr", io.StringIO()),
+            self.assertRaisesRegex(ValueError, "only 3 projects"),
+        ):
+            cli.read_repology(found, None, datetime(2026, 12, 31, tzinfo=UTC), False)
 
     def test_two_days(self):
         day1 = {
@@ -218,10 +265,42 @@ class Main(unittest.TestCase):
                 mock.patch.object(cran, "read_indexes", side_effect=OSError("offline")),
                 mock.patch("nixkeeper_versions.sets.update", return_value=None),
                 mock.patch("nixkeeper_versions.registries.update", return_value=None),
+                mock.patch("nixkeeper_versions.packages.update", return_value=None),
                 mock.patch("sys.stderr", io.StringIO()),
             ):
                 self.assertEqual(cli.main([d]), 1)
             self.assertEqual(digest.read(d)[1], {})
+
+
+class CutShort(unittest.TestCase):
+    """An answer cut short, gzipped or not, keeps the source's last."""
+
+    def test_every_source(self):
+        now = datetime(2026, 12, 31, tzinfo=UTC)
+        for error in (http.client.IncompleteRead(b""), EOFError("cut short")):
+            for source in (typst, emacs, stackage, cran, sets, registries):
+                with (
+                    self.subTest(source=source.__name__, error=error),
+                    tempfile.TemporaryDirectory() as d,
+                    mock.patch("urllib.request.urlopen", side_effect=error) as asked,
+                    mock.patch("time.sleep"),
+                    mock.patch("sys.stderr", io.StringIO()),
+                ):
+                    gem = "https://rubygems.org/gems/a-1.gem"
+                    a = {"version": "1", "src": {"url": gem}}
+                    packages.write(d, {"packages": {"a": a}})
+                    before = os.listdir(d)
+                    self.assertIsNone(source.update(d, now))
+                    self.assertTrue(asked.called)
+                    self.assertEqual(os.listdir(d), before)  # nothing written
+
+    def test_github(self):
+        cut = http.client.IncompleteRead(b"")
+        with (
+            mock.patch.object(releases, "ask", side_effect=cut),
+            mock.patch("sys.stderr", io.StringIO()),
+        ):
+            self.assertEqual(releases.read_repos(["o/a|"], "token", "2026-12-31"), {})
 
 
 class Moved(unittest.TestCase):

@@ -26,10 +26,11 @@ import gzip
 import json
 import os
 import sys
-import urllib.error
 from datetime import datetime, timedelta
 
 from nixkeeper.sources import nixpkgs
+
+from . import repology
 
 FILE = "nixpkgs.json.gz"
 FORMAT = 1
@@ -110,7 +111,7 @@ def update(directory, now, evaluated=None, load=None, revision=None):
                 )
             packages = fresh
             body.update(indexedAt=now.isoformat(timespec="seconds"), revision=at)
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except repology.FAILED as e:
             print(f"::warning::nixpkgs index: not read ({e})", file=sys.stderr)
     if evaluated:
         at, found = evaluated

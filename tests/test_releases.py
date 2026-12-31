@@ -112,6 +112,20 @@ class Due(unittest.TestCase):
             ["r5|", "r4|", "r1|", "r3|", "r0|", "r2|"],
         )
 
+    def test_elsewhere_the_longest_since_read_or_tried_first(self):
+        repos = {
+            "a|": {"read": "2026-10-10"},
+            "b|": {"read": "2026-10-09"},
+            "c|": {"read": "2026-10-01"},
+        }
+        # c and e always fail, e never read: tried in the day's first run, so
+        # after a, which it read.
+        tried = {"c|": "2026-10-10", "e|": "2026-10-10"}
+        self.assertEqual(
+            releases.elsewhere_order(["e|", "d|", "c|", "a|", "b|"], repos, tried),
+            ["d|", "b|", "a|", "e|", "c|"],  # d never read nor tried
+        )
+
 
 class Update(unittest.TestCase):
     def setUp(self):
@@ -259,6 +273,17 @@ class Update(unittest.TestCase):
             _, evaluated = self.run_update(d, answers, NOW + timedelta(days=7))
             self.assertTrue(evaluated)
 
+    def test_no_evaluation_yet_nothing_read(self):
+        """The channel's answer cut short on the very first run."""
+        with (
+            tempfile.TemporaryDirectory() as d,
+            mock.patch.object(
+                releases.nixpkgs, "channel_revision", side_effect=EOFError("cut short")
+            ),
+        ):
+            self.assertIsNone(releases.update(d, NOW))
+            self.assertEqual(os.listdir(d), [])
+
     def test_no_token_nothing_read(self):
         with (
             tempfile.TemporaryDirectory() as d,
@@ -331,6 +356,30 @@ class Update(unittest.TestCase):
         self.assertNotIn("gone", first["elsewhere"]["gone-berg"])  # not found once
         self.assertTrue(second["elsewhere"]["gone-berg"]["gone"])  # twice
         self.assertNotIn("codeberg.org/o/gone", second["gone"])  # GitHub's list
+
+    def test_a_failed_read_elsewhere_is_remembered_until_read(self):
+        berg = {
+            "forge": "forgejo",
+            "repo": "codeberg.org/o/slow",
+            "tags": r"^([0-9]+(?:[.][0-9]+)+)$",
+            "version": "1.0",
+        }
+        k = "forgejo:codeberg.org/o/slow|"
+        github = [{"refs": {"nodes": []}}] * 3
+
+        def fails(keys, today, failed):
+            failed.update(keys)
+            return {}
+
+        def answers(keys, today, failed):
+            return {k: {"tags": ["1.1"], "read": today}}
+
+        with tempfile.TemporaryDirectory() as d:
+            for reader, tried in ((fails, {k: "2026-10-08"}), (answers, {})):
+                with mock.patch.object(releases.forges, "read", side_effect=reader):
+                    self.run_update(d, github, checks={**CHECKS, "slow": berg})
+                self.assertEqual(releases.read_state(d)["tried"], tried)
+            self.assertEqual(releases.read(d)["elsewhere"]["slow"]["tag"], "1.1")
 
     def test_a_stale_release_elsewhere_is_left_out(self):
         # KDE's tellico, 2026-10-28: its latest release v3.5.5, its tags v4.3.
