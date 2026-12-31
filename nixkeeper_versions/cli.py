@@ -32,13 +32,16 @@ at most about 70 + MAX_SINGLE + ROTATION_PAGES + MAX_MOVED a run (465);
 about 650 a day as measured (2026-10-11).
 
 With no digest yet, or --full, step 3 reads all of them at once (about 600
-pages, an hour). Nothing is written when a step fails: the last digest
-stays. --if-older HOURS: only when the last run is older than that (or
-there's none), for a run started twice (by the schedule and by hand or a
-scheduler outside GitHub) to sweep once. --sources-only: the other sources
-only, Repology left alone (no request to it; projects.jsonl.gz as it was),
-for trying them without spending Repology's daily allowance."""
+pages, an hour). When a step fails, Repology's projects and their date
+(outdatedAt) stay as they were, and only the other sources are written;
+nothing is, when there's no digest yet. --if-older HOURS: only when the last
+run is older than that (or there's none), for a run started twice (by the
+schedule and by hand or a scheduler outside GitHub) to sweep once.
+--sources-only: the other sources only, Repology left alone (no request to
+it; projects.jsonl.gz as it was), for trying them without spending
+Repology's daily allowance."""
 
+import http.client
 import json
 import os
 import sys
@@ -117,6 +120,92 @@ def find_moved(found, attrs, today):
     return moved, asked
 
 
+def read_repology(found, rotation, now, full):
+    """Bring found (a digest.Digest) up to date with Repology, changing it:
+    steps 1 to 4 above. rotation: meta.json's, where step 3 goes on from.
+
+    Returns meta.json's fields about it. Raises when Repology can't be read
+    (OSError, HTTPException, ValueError) or answers with too few projects
+    (ValueError): found is then half done, not to be written."""
+    today = now.date().isoformat()
+    before = dict(found.projects)
+
+    print("Reading Repology's outdated nixpkgs projects...", file=sys.stderr)
+    outdated, _ = sweep.walk(outdated=True)
+    if len(outdated) < MIN_OUTDATED:
+        raise ValueError(
+            f"only {len(outdated):,} outdated projects (expected over {MIN_OUTDATED:,})"
+        )
+    for name, entries in outdated.items():
+        found.put(name, entries, today)
+
+    caught_up = sorted(
+        n
+        for n, entries in before.items()
+        if digest.nix_outdated(entries) and n not in outdated
+    )
+    asked = caught_up[:MAX_SINGLE]
+    print(f"Reading {len(asked):,} projects no longer outdated...", file=sys.stderr)
+    # The nixpkgs attributes of projects that disappear: where they went is
+    # looked for at the end (find_moved).
+    vanished = set()
+    for name in asked:
+        entries = repology.project(name)
+        if entries is None or not digest.has_nix(digest.trimmed(entries)):
+            vanished |= nix_attrs(before.get(name))
+        if entries is None:
+            found.drop(name)
+        else:
+            found.put(name, entries, today)
+
+    rotation = dict(rotation or {})
+    whole = full or not before
+    start = "" if whole else rotation.get("next", "")
+    where = f"{ROTATION_PAGES} pages of nixpkgs projects from {start or 'the start'}"
+    print(f"Reading {'all nixpkgs projects' if whole else where}...", file=sys.stderr)
+    read, end = sweep.walk(start, max_pages=None if whole else ROTATION_PAGES)
+    for name, entries in read.items():
+        found.put(name, entries, today)
+    # Read their whole range: those it didn't have are no longer nixpkgs'.
+    gone = [
+        n for n in found.projects if sweep.in_range(n, start, end) and n not in read
+    ]
+    for name in gone:
+        vanished |= nix_attrs(found.projects.get(name))
+        found.drop(name)
+    moved, moved_asked = find_moved(found, vanished, today)
+    if moved:
+        print(
+            "Moved on Repology: "
+            + ", ".join(f"{a} -> {p}" for a, p in sorted(moved.items())),
+            file=sys.stderr,
+        )
+    rotation["next"] = end or ""
+    if end is None:
+        rotation["lapAt"] = now.isoformat(timespec="seconds")
+    if len(found.projects) < MIN_PROJECTS and (whole or len(before) >= MIN_PROJECTS):
+        raise ValueError(
+            f"only {len(found.projects):,} projects (expected over {MIN_PROJECTS:,})"
+        )
+    print(
+        f"{len(found.projects):,} projects ({len(outdated):,} outdated; "
+        f"{len(asked):,} of {len(caught_up):,} no longer outdated read again; "
+        f"{len(read):,} read in the rotation, {len(gone):,} gone), "
+        f"{repology.requests_made:,} requests",
+        file=sys.stderr,
+    )
+    return {
+        "outdatedAt": now.isoformat(timespec="seconds"),
+        "outdated": len(outdated),
+        "caughtUp": len(caught_up),
+        "caughtUpRead": len(asked),
+        "rotation": rotation,
+        "moved": {"asked": moved_asked, "found": len(moved)},
+        "projects": len(found.projects),
+        "requests": repology.requests_made,
+    }
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if_older = None
@@ -138,7 +227,6 @@ def main(argv=None):
                 file=sys.stderr,
             )
             return 0
-    today = now.date().isoformat()
     started = time.monotonic()
     found, meta = digest.read(directory)
     # Their own files: a failed read keeps the last, and the digest goes on.
@@ -175,117 +263,45 @@ def main(argv=None):
             "attributes with Repology as their only source",
             file=sys.stderr,
         )
+    read_now = {
+        "typst": typst_read,
+        "emacs": emacs_read,
+        "stackage": stackage_read,
+        "cran": cran_read,
+        "sets": sets_read,
+        "registries": registries_read,
+        "releases": releases_read,
+        "nixpkgs": nixpkgs_read,
+        "coverage": covered,
+    }
+    read_now = {k: v for k, v in read_now.items() if v}
+
+    def write_others():
+        """meta.json with the other sources' news, Repology's part as it was
+        (their own files are written already)."""
+        last = {k: v for k, v in meta.items() if k != "format"}
+        digest.write_meta(directory, last | read_now)
+
     if sources_only:
-        read_now = {
-            "typst": typst_read,
-            "emacs": emacs_read,
-            "stackage": stackage_read,
-            "cran": cran_read,
-            "sets": sets_read,
-            "registries": registries_read,
-            "releases": releases_read,
-            "nixpkgs": nixpkgs_read,
-            "coverage": covered,
-        }
-        meta = {k: v for k, v in meta.items() if k != "format"}
-        digest.write_meta(directory, meta | {k: v for k, v in read_now.items() if v})
+        write_others()
         print("The other sources only: Repology left alone.", file=sys.stderr)
         return 0
-    before = dict(found.projects)
-
-    print("Reading Repology's outdated nixpkgs projects...", file=sys.stderr)
-    outdated, _ = sweep.walk(outdated=True)
-    if len(outdated) < MIN_OUTDATED:
+    try:
+        about = read_repology(found, meta.get("rotation"), now, full)
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        if not meta.get("outdatedAt"):
+            print(f"::error::Repology: {e}: nothing written.", file=sys.stderr)
+            return 1
+        # The other sources' news still count: Repology's projects stay as
+        # they were, and so does outdatedAt, which says how old they are.
         print(
-            f"::error::Only {len(outdated):,} outdated projects (expected over "
-            f"{MIN_OUTDATED:,}): not written.",
+            f"::error::Repology: {e}. Its projects stay as read at "
+            f"{meta['outdatedAt']}; the other sources are written.",
             file=sys.stderr,
         )
-        return 1
-    for name, entries in outdated.items():
-        found.put(name, entries, today)
-
-    caught_up = sorted(
-        n
-        for n, entries in before.items()
-        if digest.nix_outdated(entries) and n not in outdated
-    )
-    asked = caught_up[:MAX_SINGLE]
-    print(f"Reading {len(asked):,} projects no longer outdated...", file=sys.stderr)
-    # The nixpkgs attributes of projects that disappear: where they went is
-    # looked for at the end (find_moved).
-    vanished = set()
-    for name in asked:
-        entries = repology.project(name)
-        if entries is None or not digest.has_nix(digest.trimmed(entries)):
-            vanished |= nix_attrs(before.get(name))
-        if entries is None:
-            found.drop(name)
-        else:
-            found.put(name, entries, today)
-
-    rotation = dict(meta.get("rotation") or {})
-    whole = full or not before
-    start = "" if whole else rotation.get("next", "")
-    where = f"{ROTATION_PAGES} pages of nixpkgs projects from {start or 'the start'}"
-    print(f"Reading {'all nixpkgs projects' if whole else where}...", file=sys.stderr)
-    read, end = sweep.walk(start, max_pages=None if whole else ROTATION_PAGES)
-    for name, entries in read.items():
-        found.put(name, entries, today)
-    # Read their whole range: those it didn't have are no longer nixpkgs'.
-    gone = [
-        n for n in found.projects if sweep.in_range(n, start, end) and n not in read
-    ]
-    for name in gone:
-        vanished |= nix_attrs(found.projects.get(name))
-        found.drop(name)
-    moved, moved_asked = find_moved(found, vanished, today)
-    if moved:
-        print(
-            "Moved on Repology: "
-            + ", ".join(f"{a} -> {p}" for a, p in sorted(moved.items())),
-            file=sys.stderr,
-        )
-    rotation["next"] = end or ""
-    if end is None:
-        rotation["lapAt"] = now.isoformat(timespec="seconds")
-    if len(found.projects) < MIN_PROJECTS and (whole or len(before) >= MIN_PROJECTS):
-        print(
-            f"::error::Only {len(found.projects):,} projects (expected over "
-            f"{MIN_PROJECTS:,}): not written.",
-            file=sys.stderr,
-        )
-        return 1
-
-    digest.write(
-        directory,
-        found,
-        {
-            "outdatedAt": now.isoformat(timespec="seconds"),
-            "outdated": len(outdated),
-            "caughtUp": len(caught_up),
-            "caughtUpRead": len(asked),
-            "rotation": rotation,
-            "moved": {"asked": moved_asked, "found": len(moved)},
-            "projects": len(found.projects),
-            "requests": repology.requests_made,
-            **({"typst": typst_read} if typst_read else {}),
-            **({"emacs": emacs_read} if emacs_read else {}),
-            **({"stackage": stackage_read} if stackage_read else {}),
-            **({"cran": cran_read} if cran_read else {}),
-            **({"sets": sets_read} if sets_read else {}),
-            **({"registries": registries_read} if registries_read else {}),
-            **({"releases": releases_read} if releases_read else {}),
-            **({"nixpkgs": nixpkgs_read} if nixpkgs_read else {}),
-            **({"coverage": covered} if covered else {}),
-        },
-    )
+        write_others()
+        return 0
+    digest.write(directory, found, about | read_now)
     minutes = (time.monotonic() - started) / 60
-    print(
-        f"{len(found.projects):,} projects ({len(outdated):,} outdated; "
-        f"{len(asked):,} of {len(caught_up):,} no longer outdated read again; "
-        f"{len(read):,} read in the rotation, {len(gone):,} gone), "
-        f"{repology.requests_made:,} requests, {minutes:.0f} min",
-        file=sys.stderr,
-    )
+    print(f"Done in {minutes:.0f} min", file=sys.stderr)
     return 0

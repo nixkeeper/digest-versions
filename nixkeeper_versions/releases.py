@@ -375,6 +375,18 @@ def due(keys, repos, outdated):
     return list(dict.fromkeys(never + urgent + rest))
 
 
+def elsewhere_order(keys, repos, tried):
+    """keys, on other forges, in the order to read them: the longest since
+    they were read or tried first (tried: {key: the day a read last failed}).
+    A site that ran out of time goes on where it stopped, and repositories
+    that always fail don't stay in front, where three of them would end the
+    site's turn every run."""
+    return sorted(
+        keys,
+        key=lambda k: max((repos.get(k) or {}).get("read") or "", tried.get(k) or ""),
+    )
+
+
 def newest(check, repo):
     """{"tag"?, "release"?}: the newest of repo's tags matching check's
     pattern, by Repology's version order, and its latest release's version
@@ -491,13 +503,19 @@ def update(directory, now, outdated_attrs=(), on_evaluated=None):
     on_hub = [k for k in chosen if on_github(k)]
     print(f"Reading {len(on_hub):,} repositories on GitHub...", file=sys.stderr)
     read_now = read_repos(on_hub, token, today, repos)
-    elsewhere_keys = [k for k in chosen if not on_github(k)]
+    tried = {k: day for k, day in state.get("tried", {}).items() if k in keys}
+    elsewhere_keys = elsewhere_order(
+        [k for k in chosen if not on_github(k)], repos, tried
+    )
     print(
         f"Reading {len(elsewhere_keys):,} repositories on GitLab and Codeberg...",
         file=sys.stderr,
     )
-    for k, found in forges.read(elsewhere_keys, today).items():
+    failed = set()
+    for k, found in forges.read(elsewhere_keys, today, failed).items():
         read_now[k] = found if found is not None else not_found(repos.get(k), today)
+        tried.pop(k, None)
+    state["tried"] = tried | dict.fromkeys(failed, today)
     repos.update(read_now)
     write_json(directory, STATE, {"format": FORMAT, **state})
     packages, elsewhere, pins = {}, {}, {}

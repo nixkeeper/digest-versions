@@ -221,6 +221,34 @@ class Forges(unittest.TestCase):
         self.assertEqual(forges.read(keys, TODAY), {})  # none read: not gone
         self.assertEqual(len(asked), forges.MAX_FAILURES_IN_A_ROW)
 
+    def test_a_slow_site_stops_at_its_time(self):
+        """One that answers now and then never fails three in a row."""
+        for forge, reader in (
+            ("gitlab", "gitlab.gnome.org"),
+            ("forgejo", "codeberg.org"),
+        ):
+            with self.subTest(forge=forge):
+                keys = [f"{forge}:{reader}/o/r{i}|" for i in range(6)]
+                clock = [0.0]
+
+                def get_json(url, clock=clock):
+                    clock[0] += 5 * 60  # five minutes a request
+                    if "r1" in url:
+                        raise OSError("timed out")
+
+                failed = set()
+                with (
+                    mock.patch.object(forges, "get_json", side_effect=get_json),
+                    mock.patch.object(
+                        forges.time, "monotonic", side_effect=lambda c=clock: c[0]
+                    ),
+                ):
+                    found = forges.read(keys, TODAY, failed)
+                # 25 minutes: five asked, the last left for the next run.
+                self.assertEqual(sorted(found), [keys[i] for i in (0, 2, 3, 4)])
+                self.assertEqual(failed, {keys[1]})
+                self.assertIn("took over 25 minutes", sys.stderr.getvalue())
+
 
 class Pace(unittest.TestCase):
     def test_a_site_waits_for_itself_not_for_another(self):
@@ -246,7 +274,7 @@ class Pace(unittest.TestCase):
         started = []
         both = threading.Barrier(2, timeout=5)
 
-        def reader(host, keys, today):
+        def reader(host, keys, today, failed):
             started.append(host)
             both.wait()  # only returns once both sites are being read
             return {k: None for k in keys}

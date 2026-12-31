@@ -112,6 +112,19 @@ class Due(unittest.TestCase):
             ["r5|", "r4|", "r1|", "r3|", "r0|", "r2|"],
         )
 
+    def test_elsewhere_the_longest_since_read_or_tried_first(self):
+        repos = {
+            "a|": {"read": "2026-10-10"},
+            "b|": {"read": "2026-10-09"},
+            "c|": {"read": "2026-10-01"},  # always fails: tried yesterday
+        }
+        self.assertEqual(
+            releases.elsewhere_order(
+                ["a|", "b|", "c|", "d|"], repos, {"c|": "2026-10-10"}
+            ),
+            ["d|", "b|", "a|", "c|"],  # d never read
+        )
+
 
 class Update(unittest.TestCase):
     def setUp(self):
@@ -331,6 +344,30 @@ class Update(unittest.TestCase):
         self.assertNotIn("gone", first["elsewhere"]["gone-berg"])  # not found once
         self.assertTrue(second["elsewhere"]["gone-berg"]["gone"])  # twice
         self.assertNotIn("codeberg.org/o/gone", second["gone"])  # GitHub's list
+
+    def test_a_failed_read_elsewhere_is_remembered_until_read(self):
+        berg = {
+            "forge": "forgejo",
+            "repo": "codeberg.org/o/slow",
+            "tags": r"^([0-9]+(?:[.][0-9]+)+)$",
+            "version": "1.0",
+        }
+        k = "forgejo:codeberg.org/o/slow|"
+        github = [{"refs": {"nodes": []}}] * 3
+
+        def fails(keys, today, failed):
+            failed.update(keys)
+            return {}
+
+        def answers(keys, today, failed):
+            return {k: {"tags": ["1.1"], "read": today}}
+
+        with tempfile.TemporaryDirectory() as d:
+            for reader, tried in ((fails, {k: "2026-10-08"}), (answers, {})):
+                with mock.patch.object(releases.forges, "read", side_effect=reader):
+                    self.run_update(d, github, checks={**CHECKS, "slow": berg})
+                self.assertEqual(releases.read_state(d)["tried"], tried)
+            self.assertEqual(releases.read(d)["elsewhere"]["slow"]["tag"], "1.1")
 
     def test_a_stale_release_elsewhere_is_left_out(self):
         # KDE's tellico, 2026-10-28: its latest release v3.5.5, its tags v4.3.

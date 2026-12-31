@@ -7,7 +7,7 @@ name: "Digest: nixpkgs' upstream versions"
 # package fetched from a forge tag (data/releases.json.gz): GitHub's
 # repositories, 25 a GraphQL query (about 860 points, an hour), and those on
 # GitLab instances and Codeberg (about 1,400, each site asked at most once a
-# second, the sites side by side: about 15 minutes more); the indexes of
+# second, the sites side by side: about 15 minutes more, 25 at most); the indexes of
 # nixpkgs' generated sets: Typst Universe, one request (data/typst.json.gz),
 # the Emacs archives, four (data/emacs.json.gz), Stackage, two
 # (data/stackage.json.gz), CRAN and Bioconductor, five (data/cran.json.gz),
