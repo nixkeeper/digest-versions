@@ -272,6 +272,17 @@ class Update(unittest.TestCase):
             _, evaluated = self.run_update(d, answers, NOW + timedelta(days=7))
             self.assertTrue(evaluated)
 
+    def test_no_evaluation_yet_nothing_read(self):
+        """The channel's answer cut short on the very first run."""
+        with (
+            tempfile.TemporaryDirectory() as d,
+            mock.patch.object(
+                releases.nixpkgs, "channel_revision", side_effect=EOFError("cut short")
+            ),
+        ):
+            self.assertIsNone(releases.update(d, NOW))
+            self.assertEqual(os.listdir(d), [])
+
     def test_no_token_nothing_read(self):
         with (
             tempfile.TemporaryDirectory() as d,

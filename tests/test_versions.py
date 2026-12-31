@@ -17,8 +17,11 @@ from nixkeeper_versions import (
     cran,
     digest,
     emacs,
+    packages,
+    registries,
     releases,
     repology,
+    sets,
     stackage,
     sweep,
     typst,
@@ -267,6 +270,37 @@ class Main(unittest.TestCase):
             ):
                 self.assertEqual(cli.main([d]), 1)
             self.assertEqual(digest.read(d)[1], {})
+
+
+class CutShort(unittest.TestCase):
+    """An answer cut short, gzipped or not, keeps the source's last."""
+
+    def test_every_source(self):
+        now = datetime(2026, 12, 31, tzinfo=UTC)
+        for error in (http.client.IncompleteRead(b""), EOFError("cut short")):
+            for source in (typst, emacs, stackage, cran, sets, registries):
+                with (
+                    self.subTest(source=source.__name__, error=error),
+                    tempfile.TemporaryDirectory() as d,
+                    mock.patch("urllib.request.urlopen", side_effect=error) as asked,
+                    mock.patch("time.sleep"),
+                    mock.patch("sys.stderr", io.StringIO()),
+                ):
+                    gem = "https://rubygems.org/gems/a-1.gem"
+                    a = {"version": "1", "src": {"url": gem}}
+                    packages.write(d, {"packages": {"a": a}})
+                    before = os.listdir(d)
+                    self.assertIsNone(source.update(d, now))
+                    self.assertTrue(asked.called)
+                    self.assertEqual(os.listdir(d), before)  # nothing written
+
+    def test_github(self):
+        cut = http.client.IncompleteRead(b"")
+        with (
+            mock.patch.object(releases, "ask", side_effect=cut),
+            mock.patch("sys.stderr", io.StringIO()),
+        ):
+            self.assertEqual(releases.read_repos(["o/a|"], "token", "2026-12-31"), {})
 
 
 class Moved(unittest.TestCase):

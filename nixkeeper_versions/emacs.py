@@ -19,9 +19,8 @@ import json
 import os
 import re
 import sys
-import urllib.error
 
-from . import download
+from . import download, repology
 
 FILE = "emacs.json.gz"
 FORMAT = 1
@@ -121,7 +120,7 @@ def update(directory, now):
     print("Reading the Emacs package archives...", file=sys.stderr)
     try:
         archives = read_archives()
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except repology.FAILED as e:
         print(f"::warning::Emacs archives: {e}; kept the last", file=sys.stderr)
         return None
     write(directory, archives, now)

@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import sys
@@ -220,6 +221,24 @@ class Forges(unittest.TestCase):
         asked = self.serve(rest)
         self.assertEqual(forges.read(keys, TODAY), {})  # none read: not gone
         self.assertEqual(len(asked), forges.MAX_FAILURES_IN_A_ROW)
+
+    def test_an_answer_cut_short_costs_only_itself(self):
+        cut = http.client.IncompleteRead(b"")
+        api = "https://gitlab.com/api/v4/projects/o%2F"
+        tags = "/repository/tags?order_by=version&sort=desc&per_page=100"
+        self.serve(
+            {
+                f"{api}a": cut,
+                f"{api}b": {"path_with_namespace": "o/b"},
+                f"{api}b{tags}": [{"name": "1.0"}],
+            }
+        )
+        keys = ["gitlab:gitlab.com/o/a|", "gitlab:gitlab.com/o/b|"]
+        failed = set()
+        with mock.patch.object(forges, "graphql", side_effect=cut):
+            found = forges.read(keys, TODAY, failed)
+        self.assertEqual(found, {keys[1]: {"tags": ["1.0"], "read": TODAY}})
+        self.assertEqual(failed, {keys[0]})
 
     def test_a_slow_site_stops_at_its_time(self):
         """One that answers now and then never fails three in a row."""

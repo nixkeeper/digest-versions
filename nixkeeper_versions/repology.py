@@ -30,6 +30,11 @@ MAX_RETRY_AFTER = 300
 # little at a time could hold the run until its job's time limit. Past it,
 # the request has failed (and is retried).
 DEADLINE = 120
+# What a request that fails can end with, to any site: no answer or an error
+# (OSError, urllib's own included), an answer cut short (HTTPException's
+# IncompleteRead; EOFError when gzipped), or one that isn't what was asked for
+# (ValueError). For every source, so one's failure never ends the run.
+FAILED = (OSError, http.client.HTTPException, EOFError, ValueError)
 
 _last = 0.0
 requests_made = 0
@@ -91,7 +96,7 @@ def _get(url):
             if retry_after.isdigit() and int(retry_after) <= MAX_RETRY_AFTER:
                 asked = int(retry_after)
             error = e
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except FAILED as e:
             error = e
         print(f"  Repology ({url}): {error}", file=sys.stderr)
         if attempt < len(RETRY_DELAYS):

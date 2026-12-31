@@ -41,7 +41,6 @@ schedule and by hand or a scheduler outside GitHub) to sweep once.
 it; projects.jsonl.gz as it was), for trying them without spending
 Repology's daily allowance."""
 
-import http.client
 import json
 import os
 import sys
@@ -110,7 +109,7 @@ def find_moved(found, attrs, today):
         asked += 1
         try:
             name, entries = repology.project_for_attr(attr)
-        except (OSError, ValueError) as e:
+        except repology.FAILED as e:
             print(f"::warning::Finding moved projects stopped: {e}", file=sys.stderr)
             break
         if name and digest.has_nix(digest.trimmed(entries)):
@@ -124,9 +123,9 @@ def read_repology(found, rotation, now, full):
     """Bring found (a digest.Digest) up to date with Repology, changing it:
     steps 1 to 4 above. rotation: meta.json's, where step 3 goes on from.
 
-    Returns meta.json's fields about it. Raises when Repology can't be read
-    (OSError, HTTPException, ValueError) or answers with too few projects
-    (ValueError): found is then half done, not to be written."""
+    Returns meta.json's fields about it. Raises one of repology.FAILED when
+    Repology can't be read, or answers with too few projects: found is then
+    half done, not to be written."""
     today = now.date().isoformat()
     before = dict(found.projects)
 
@@ -288,7 +287,7 @@ def main(argv=None):
         return 0
     try:
         about = read_repology(found, meta.get("rotation"), now, full)
-    except (OSError, http.client.HTTPException, ValueError) as e:
+    except repology.FAILED as e:
         if not meta.get("outdatedAt"):
             print(f"::error::Repology: {e}: nothing written.", file=sys.stderr)
             return 1

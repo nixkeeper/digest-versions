@@ -29,6 +29,8 @@ from concurrent.futures import ThreadPoolExecutor
 from nixkeeper import config as nixkeeper_config
 from nixkeeper.sources import http
 
+from . import repology
+
 # The tags read per repository: the newest, by version on GitLab, by
 # creation on Forgejo.
 TAGS = 100
@@ -58,8 +60,8 @@ MAX_FAILURES_IN_A_ROW = 3
 # slow for most requests but not failing three in a row, used up a run's
 # three hours twice (2026-12-30 and 31), and all it had read was lost.
 SITE_MINUTES = 25
-# The errors a request can end with.
-FAILED = (urllib.error.URLError, OSError, ValueError, KeyError, TypeError)
+# The errors a request, or reading its answer, can end with.
+FAILED = (*repology.FAILED, KeyError, TypeError)
 
 
 # When each site was last asked, and a lock per site. Process-wide on

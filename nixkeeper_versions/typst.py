@@ -13,10 +13,9 @@ import gzip
 import json
 import os
 import sys
-import urllib.error
 from datetime import UTC, datetime
 
-from . import download
+from . import download, repology
 
 INDEX = "https://packages.typst.org/preview/index.json"
 FILE = "typst.json.gz"
@@ -88,7 +87,7 @@ def update(directory, now):
     print("Reading Typst Universe's index...", file=sys.stderr)
     try:
         packages = newest(fetch())
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except repology.FAILED as e:
         print(f"::warning::Typst Universe's index: {e}; kept the last", file=sys.stderr)
         return None
     if len(packages) < MIN_PACKAGES:

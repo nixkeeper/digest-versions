@@ -71,7 +71,6 @@ import os
 import re
 import sys
 import time
-import urllib.error
 from datetime import datetime, timedelta
 
 from nixkeeper import config as nixkeeper_config
@@ -79,7 +78,7 @@ from nixkeeper import inferred
 from nixkeeper.sources import github, nixpkgs
 from nixkeeper.versions import version_key
 
-from . import forges
+from . import forges, repology
 
 FILE = "releases.json.gz"
 STATE = "releases-state.json.gz"
@@ -308,7 +307,7 @@ def read_repos(keys, token, today, before=None):
         try:
             data = ask(token, part)
             in_a_row = 0
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except repology.FAILED as e:
             print(f"  GitHub: {e}", file=sys.stderr)
             in_a_row += 1
             if in_a_row >= MAX_FAILURES_IN_A_ROW:
@@ -484,7 +483,7 @@ def update(directory, now, outdated_attrs=(), on_evaluated=None):
             )
             if on_evaluated:
                 on_evaluated(revision, sources)
-        except (nixpkgs.EvalError, urllib.error.URLError, OSError, ValueError) as e:
+        except (nixpkgs.EvalError, *repology.FAILED) as e:
             print(f"::warning::GitHub releases: no evaluation ({e})", file=sys.stderr)
             if not state.get("checks"):
                 return None

@@ -37,12 +37,11 @@ import os
 import re
 import sys
 import time
-import urllib.error
 from datetime import datetime
 
 from nixkeeper.versions import version_key
 
-from . import download, packages
+from . import download, packages, repology
 
 FILE = "registries.json.gz"
 FORMAT = 1
@@ -133,7 +132,7 @@ def read_registry(registry, nixpkgs, get=download.get):
             time.sleep(REGISTRY_PAUSE)
         try:
             entry = parse(get(url_of(name)))
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except repology.FAILED as e:
             failed.append(f"{name} ({e})")
             continue
         if entry:
@@ -187,7 +186,7 @@ def update(directory, now: datetime, get=download.get):
         started = time.monotonic()
         try:
             attrs, found = read_registry(registry, nixpkgs, get)
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except repology.FAILED as e:
             print(f"::warning::{registry}: {e}; kept the last", file=sys.stderr)
             continue
         print(
